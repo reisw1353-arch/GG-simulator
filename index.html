@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Guerra de Guildas PRO</title>
+    <style>
+        :root { --ff-gold: #ffb400; --ff-orange: #ff6a00; --ff-bg: #0d0d0d; --ff-brown: #3d2616; --ff-text: #e0e0e0; }
+        body { background: var(--ff-bg); color: var(--ff-text); font-family: sans-serif; margin: 0; padding-bottom: 160px; overflow-x: hidden; }
+        
+        .header { background: #000; padding: 10px; text-align: center; border-bottom: 2px solid var(--ff-gold); font-weight: bold; letter-spacing: 2px; position: sticky; top: 0; z-index: 100; }
+        .stats-row { display: flex; justify-content: space-around; padding: 10px; background: #1a1a1a; color: var(--ff-gold); font-size: 13px; border-bottom: 1px solid #333; position: sticky; top: 43px; z-index: 100; }
+
+        .ranking-list { padding: 10px; }
+        .guild-card { 
+            display: flex; align-items: center; background: var(--ff-brown); 
+            margin-bottom: 6px; padding: 12px; border-radius: 4px;
+            border-left: 4px solid var(--ff-gold);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+        
+        .rank-pos { width: 40px; font-weight: bold; color: var(--ff-gold); font-style: italic; font-size: 18px; }
+        .guild-info { flex-grow: 1; display: flex; justify-content: space-between; align-items: center; }
+        .guild-name { font-weight: bold; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+        .guild-pts { color: #00ff44; font-weight: bold; background: rgba(0,0,0,0.5); padding: 4px 10px; border-radius: 4px; border: 1px solid #444; font-family: monospace; }
+
+        .menu-bar { 
+            position: fixed; bottom: 0; left: 0; width: 100%; 
+            background: #111; border-top: 2px solid var(--ff-gold);
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px;
+            box-sizing: border-box; z-index: 999;
+        }
+        
+        button { 
+            background: linear-gradient(180deg, var(--ff-gold), var(--ff-orange)); 
+            border: none; padding: 12px 2px; font-weight: bold; border-radius: 4px; 
+            text-transform: uppercase; font-size: 10px; color: #000; cursor: pointer;
+            box-shadow: 0 2px 0 #804000;
+        }
+        button:active { transform: translateY(2px); box-shadow: none; }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 2000; }
+        .modal-content { background: #222; margin: 10% auto; padding: 20px; width: 85%; border: 2px solid var(--ff-gold); border-radius: 8px; max-height: 80%; overflow-y: auto; }
+        input { width: 100%; padding: 12px; margin: 10px 0; box-sizing: border-box; background: #333; border: 1px solid #555; color: #fff; border-radius: 4px; }
+        .close-btn { background: #ff4444; color: white; width: 100%; margin-top: 15px; padding: 10px; border: none; border-radius: 4px; font-weight: bold; }
+
+        .player-row { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #444; font-size: 13px; }
+        .player-pts { color: #00ff44; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="header">GUERRA DE GUILDAS PRO</div>
+<div class="stats-row">
+    <span>TEMPORADA: <span id="temp-atual">1</span>/11</span>
+    <span>FALTAM: <span id="timer">60:00</span></span>
+</div>
+
+<div class="ranking-list" id="ranking-container"></div>
+
+<div class="menu-bar">
+    <button id="btn-iniciar" onclick="iniciarGuerra()">INICIAR</button>
+    <button onclick="abrirAdd()">ADD GUILDA</button>
+    <button onclick="verDetalhes()">VER GUILDA</button>
+    <button onclick="verTitulos()">TÍTULOS</button>
+    <button onclick="atualizarRanking()">ATUALIZAR</button>
+    <button onclick="limparDados()" style="background: #ff4444; color: #fff; box-shadow: 0 2px 0 #800000;">RESET</button>
+</div>
+
+<div id="modal-geral" class="modal">
+    <div class="modal-content" id="modal-body"></div>
+</div>
+
+<script>
+    const nomesFera = ["Nobru", "Bak", "Thurzin", "Moreira", "Dantes", "Ghost", "Complex", "Mito", "Jordan", "Lzinn", "Rekkon", "Two9", "Next", "Splash", "ViniJr", "R7", "Bkr", "Zuao", "Kito", "Phx", "Dudu", "Guh", "Teteu", "Biel", "Xand", "Nando", "Mestre", "Cria", "Apelapato"];
+
+    let guildas = [];
+    let temporadaAtual = 1;
+    let tempoRestante = 3600;
+    let rodando = false;
+
+    function gerarJogadores() {
+        let lista = [];
+        for(let i=0; i<30; i++) {
+            let nomeAleatorio = nomesFera[Math.floor(Math.random() * nomesFera.length)] + "_" + Math.floor(Math.random() * 999);
+            lista.push({ nome: nomeAleatorio, contribuiu: 0 });
+        }
+        return lista;
+    }
+
+    function gerarNovaGuilda(nome) {
+        return {
+            id: Math.random().toString(36).substr(2, 9),
+            nome: nome, 
+            pontos: 0, 
+            players: gerarJogadores(),
+            titulos: []
+        };
+    }
+
+    function salvar() {
+        localStorage.setItem('guerra_acode_v3', JSON.stringify({ 
+            guildas, temporadaAtual, tempoRestante, rodando, ultimaVezSalva: Date.now() 
+        }));
+    }
+
+    function carregar() {
+        const salvo = localStorage.getItem('guerra_acode_v3');
+        if (salvo) {
+            const d = JSON.parse(salvo);
+            guildas = d.guildas;
+            temporadaAtual = d.temporadaAtual;
+            rodando = d.rodando;
+            
+            let agora = Date.now();
+            let segundosPassados = Math.floor((agora - d.ultimaVezSalva) / 1000);
+            
+            if (rodando && segundosPassados > 0) {
+                tempoRestante = Math.max(0, d.tempoRestante - segundosPassados);
+                guildas.forEach(g => {
+                    let chancesPonto = segundosPassados * 0.08; 
+                    for(let i=0; i < chancesPonto; i++) {
+                        let pts = Math.floor(Math.random() * 50) + 10;
+                        g.pontos += pts;
+                        g.players[Math.floor(Math.random() * g.players.length)].contribuiu += pts;
+                    }
+                });
+                if(tempoRestante <= 0) encerrarTemporada();
+            } else {
+                tempoRestante = d.tempoRestante;
+            }
+        } else {
+            for(let i=1; i<=100; i++) {
+                guildas.push(gerarNovaGuilda("Guilda " + i));
+            }
+            salvar();
+        }
+        renderizar();
+        if(rodando && tempoRestante > 0) loopGuerra();
+    }
+
+    function renderizar() {
+        const container = document.getElementById('ranking-container');
+        container.innerHTML = "";
+        let rankingExibicao = [...guildas].sort((a, b) => b.pontos - a.pontos);
+        
+        rankingExibicao.forEach((g, i) => {
+            container.innerHTML += `
+                <div class="guild-card">
+                    <div class="rank-pos">${i + 1}º</div>
+                    <div class="guild-info">
+                        <div class="guild-name">${g.nome}</div>
+                        <div class="guild-pts">${g.pontos}</div>
+                    </div>
+                </div>
+            `;
+        });
+        document.getElementById('temp-atual').innerText = temporadaAtual;
+        atualizarRelogio();
+    }
+
+    function loopGuerra() {
+        if(!rodando || tempoRestante <= 0) return;
+        tempoRestante--;
+        
+        guildas.forEach(g => {
+            if(Math.random() < 0.05) { 
+                let pts = Math.floor(Math.random() * 50) + 10;
+                g.pontos += pts;
+                g.players[Math.floor(Math.random() * g.players.length)].contribuiu += pts;
+            }
+        });
+
+        atualizarRelogio();
+        if(tempoRestante % 10 === 0) salvar();
+        setTimeout(loopGuerra, 1000);
+    }
+
+    // --- CORREÇÃO: BOTÃO ADD GUILDA ---
+    function abrirAdd() {
+        const body = document.getElementById('modal-body');
+        body.innerHTML = `
+            <h3 style="color:var(--ff-gold)">CRIAR NOVA GUILDA</h3>
+            <input type="text" id="n-nome" placeholder="Nome da Guilda...">
+            <button onclick="confirmarAdd()" style="width:100%; padding:15px;">ADICIONAR AGORA</button>
+            <button onclick="fechar()" class="close-btn">CANCELAR</button>
+        `;
+        document.getElementById('modal-geral').style.display = 'block';
+    }
+
+    function confirmarAdd() {
+        let n = document.getElementById('n-nome').value;
+        if(!n) return;
+        guildas.push(gerarNovaGuilda(n.toUpperCase()));
+        fechar();
+        renderizar();
+        salvar();
+    }
+
+    // --- CORREÇÃO: BOTÃO TÍTULOS ---
+    function verTitulos() {
+        let rank = prompt("Ver títulos de qual posição no ranking?");
+        if(!rank) return;
+        let rankingOrdenado = [...guildas].sort((a, b) => b.pontos - a.pontos);
+        let g = rankingOrdenado[parseInt(rank)-1];
+        if(!g) { alert("Posição inválida!"); return; }
+
+        const body = document.getElementById('modal-body');
+        let tHTML = g.titulos.length > 0 
+            ? g.titulos.map(t => `<p style="padding:10px; border-bottom:1px solid #444">🏆 TEMPORADA ${t.temp}: <b>${t.pos}º LUGAR</b></p>`).join("")
+            : "<p style='padding:20px; text-align:center;'>Esta guilda ainda não tem troféus.</p>";
+
+        body.innerHTML = `
+            <h2 style="color:var(--ff-gold); text-align:center;">${g.nome}</h2>
+            <p style="text-align:center;">GALERIA DE TROFÉUS</p>
+            <div style="margin-top:10px;">${tHTML}</div>
+            <button onclick="fechar()" class="close-btn">FECHAR</button>
+        `;
+        document.getElementById('modal-geral').style.display = 'block';
+    }
+
+    function verDetalhes() {
+        let rank = prompt("Ver membros de qual posição? (1-100)");
+        if(!rank) return;
+        let rankingOrdenado = [...guildas].sort((a, b) => b.pontos - a.pontos);
+        let g = rankingOrdenado[parseInt(rank)-1];
+        if(!g) return;
+
+        const body = document.getElementById('modal-body');
+        let playersHTML = g.players
+            .sort((a,b) => b.contribuiu - a.contribuiu)
+            .map(p => `
+                <div class="player-row">
+                    <span>${p.nome}</span>
+                    <span class="player-pts">+${p.contribuiu} pts</span>
+                </div>
+            `).join("");
+
+        body.innerHTML = `
+            <h2 style="color:var(--ff-gold); text-align:center;">${g.nome}</h2>
+            <div style="margin-top:10px;">${playersHTML}</div>
+            <button onclick="fechar()" class="close-btn">FECHAR</button>
+        `;
+        document.getElementById('modal-geral').style.display = 'block';
+    }
+
+    function encerrarTemporada() {
+        let rankingFinal = [...guildas].sort((a,b) => b.pontos - a.pontos);
+        guildas.forEach(g => {
+            let minhaPos = rankingFinal.findIndex(rf => rf.id === g.id) + 1;
+            g.titulos.push({ temp: temporadaAtual, pos: minhaPos });
+            g.pontos = 0;
+            g.players.forEach(p => p.contribuiu = 0);
+        });
+        temporadaAtual++;
+        tempoRestante = 3600;
+        rodando = false;
+        document.getElementById('btn-iniciar').innerText = "INICIAR";
+        salvar();
+        renderizar();
+        alert("A TEMPORADA ACABOU! Verifique os novos títulos.");
+    }
+
+    function iniciarGuerra() {
+        if(rodando) return;
+        rodando = true;
+        document.getElementById('btn-iniciar').innerText = "RODANDO";
+        loopGuerra();
+    }
+
+    function atualizarRanking() { renderizar(); salvar(); }
+    function atualizarRelogio() {
+        let m = Math.floor(tempoRestante / 60); let s = tempoRestante % 60;
+        document.getElementById('timer').innerText = `${m}:${s < 10 ? '0'+s : s}`;
+    }
+    function fechar() { document.getElementById('modal-geral').style.display = 'none'; }
+    function limparDados() { if(confirm("CUIDADO: Isso vai apagar todas as guildas e títulos. Continuar?")) { localStorage.clear(); location.reload(); } }
+    
+    window.onload = carregar;
+</script>
+</body>
+</html>
